@@ -1,3 +1,85 @@
 spring:
   application:
     name: gateway
+
+  # Resource server (chép từ hello, G0-29). Chuẩn: docs/standards/keycloak.md mục "Resource server" (repo docs).
+  # issuer-uri và jwk-set-uri KHÔNG đặt ở đây: địa chỉ Keycloak đổi theo môi trường (lab: env trong values gitops,
+  # ticket 10; test: src/test/resources/config/application.yaml). Thiếu cả hai thì không có bean JwtDecoder và
+  # SecurityConfig lỗi lúc khởi động: thà không chạy còn hơn chạy với địa chỉ sai.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Token phải có commerce-hub-api trong aud. Thiếu dòng này thì token Keycloak phát cho client khác cùng
+          # realm (aud: account) vẫn lọt qua, vì cùng khóa ký và cùng iss.
+          audiences: commerce-hub-api
+          # Mặc định của Boot đã là RS256; ghi rõ để thấy danh sách thuật toán được phép (chặn HS256, none).
+          jws-algorithms: RS256
+
+  # Problem Details luôn tiếng Anh (rest-api.md): bỏ qua Accept-Language.
+  web:
+    locale: en
+    locale-resolver: fixed
+
+  # Tomcat xử lý mỗi request trên một virtual thread (VirtualThreadTests canh). Gateway chủ yếu ngồi chờ backend trả
+  # lời, nên thread bị chặn trong lúc chờ phải rẻ.
+  threads:
+    virtual:
+      enabled: true
+
+  # Graceful shutdown (zero-downtime.md): mỗi phase chờ tối đa 20 s, mặc định của Boot là 30 s. Tổng thời gian dừng phải
+  # nằm trong terminationGracePeriodSeconds (60) sau preStop (10) (ShutdownSettingsTests kiểm giá trị).
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+logging:
+  structured:
+    format:
+      # JSON ECS, mỗi log một dòng (observability.md). Collector parse dòng JSON, lấy traceId/spanId (MDC, phẳng ở gốc)
+      # làm trường trace; stack trace nằm trong cùng dòng nên không bị cắt. Đọc ở máy bằng jq.
+      console: ecs
+
+management:
+  opentelemetry:
+    # Danh tính của mọi span. Chỉ hai khóa giống nhau ở mọi môi trường; service.version và deployment.environment.name
+    # do chart và values đặt (ticket 10). Giá trị ở đây thắng OTEL_RESOURCE_ATTRIBUTES cùng khóa.
+    resource-attributes:
+      # Phải trùng service_name mà Collector suy cho log, để từ trace mở được log và ngược lại.
+      service.name: ${spring.application.name}
+      # Thiếu thì Collector điền tên namespace K8s ("gateway"), không phải tên hệ thống.
+      service.namespace: commerce-hub
+
+  tracing:
+    sampling:
+      # 100% (observability.md, N12): Problem Details luôn trả traceId, nên mọi trace phải có trên Tempo.
+      # Mặc định của Boot là 0.1. Chi phí đo ở docs/experiments/2026-11-g0-30-tracing-cost.md.
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        # Starter OTel kéo theo OtlpMeterRegistry, đẩy metric tới localhost:4318 mỗi phút và log lỗi kết nối.
+        # Metric đi đường Prometheus scrape (/actuator/prometheus), nên tắt hẳn.
+        enabled: false
+  # Cổng quản trị tách khỏi 8080: SecurityConfig mở mọi endpoint Actuator ở cổng này, và cổng này không nằm trong
+  # Service mà BFF gọi tới. Bảng route (bước 3) chỉ nằm ở cổng chính, nên Actuator không bao giờ bị định tuyến.
+  server:
+    port: 8081
+  endpoint:
+    health:
+      probes:
+        # /livez, /readyz ở cổng chính cho kubelet (zero-downtime.md); SecurityConfig cho qua không token.
+        add-additional-paths: true
+  endpoints:
+    web:
+      exposure:
+        # health cho probe, prometheus cho ServiceMonitor. Cổng 8081 không bắt token: KHÔNG dùng "*", vì heapdump, env
+        # sẽ mở cho mọi pod trong cụm, mà heap chứa token của mọi request đang đi qua gateway.
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        # Publish bucket để tính p99 bằng histogram_quantile, gộp được giữa các pod.
+        http.server.requests: true
+        # Khóa khớp theo TIỀN TỐ: dòng trên cũng bật bucket cho http.server.requests.active (request đang chạy), tốn
+        # series mà không panel nào dùng. Khóa cụ thể hơn thắng.
+        http.server.requests.active: false

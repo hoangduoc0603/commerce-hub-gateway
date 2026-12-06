@@ -26,8 +26,19 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webmvc'
+    // Micrometer Tracing + bridge OTel (chép từ hello, G0-28, G0-30): Problem Details lấy traceId từ span hiện tại,
+    // span gửi tới Collector qua OTLP. Kéo theo micrometer-registry-otlp: tắt trong application.yaml.
+    implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+    // Registry Prometheus (chép từ hello, G0-30): /actuator/prometheus cho Prometheus scrape. runtimeOnly: code không
+    // import io.micrometer.prometheusmetrics.*, Boot tự cấu hình registry khi thấy jar.
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+    // InMemorySpanExporter cho test span (G0-30). Version theo BOM Boot. KHÔNG dùng spring-boot-starter-opentelemetry-test:
+    // nó tắt management.tracing.export.enabled cho mọi context test, nên traceparent bị bỏ qua (đo ở hello).
+    testImplementation 'io.opentelemetry:opentelemetry-sdk-testing'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test'
+    // MockMvcTester, @AutoConfigureMockMvc (test starter đi cùng starter webmvc mà Gateway Server MVC kéo theo).
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
