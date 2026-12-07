@@ -58,3 +58,9 @@ dependencyManagement {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Tắt plain jar (gateway-…-plain.jar) mà Boot plugin sinh cạnh fat jar (chép từ workspace). Có hai jar thì
+// `COPY build/libs/*.jar application.jar` KHÔNG báo lỗi mà chép đè: image đúng hay sai phụ thuộc thứ tự tên file.
+tasks.named('jar') {
+    enabled = false
+}
