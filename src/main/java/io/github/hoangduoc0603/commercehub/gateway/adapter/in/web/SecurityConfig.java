@@ -23,9 +23,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 // Chép từ hello (G0-28, G0-29), G1-09 bước 2. Sửa logic thì sửa cả hello và các service đã chép.
 // G0-29: mọi route bắt JWT (docs/standards/keycloak.md mục "Resource server", repo docs). Có bean SecurityFilterChain
 // này thì chain mặc định của Boot (OAuth2ResourceServerWebSecurityAutoConfiguration, ManagementWebSecurity...) tự lùi.
-// Chỉ tạo khi có web server servlet: profile migrate (web-application-type: none, Job PreSync G0-27) không có bean
-// HttpSecurity; thiếu điều kiện này thì Job lỗi lúc khởi động và Argo CD dừng sync (MigrateProfileTests bắt được).
-// Không dùng @Profile("!migrate"): lý do thật là "không web thì không filter chain", không phải tên profile.
+// Chỉ tạo khi có web server servlet: không web thì không có bean HttpSecurity. Gateway không có profile migrate (không
+// DB); điều kiện giữ nguyên như hello để hai bản chép giống nhau. Ở hello và các service có DB, profile migrate
+// (web-application-type: none, Job PreSync G0-27) cần điều kiện này, có MigrateProfileTests canh.
 @ConditionalOnWebApplication(type = Type.SERVLET)
 // proxyBeanMethods = false: không @Bean nào gọi @Bean khác, khỏi tạo proxy CGLIB.
 // Package-private như ApiExceptionHandler: Spring vẫn quét được, code khác không cần gọi tới.

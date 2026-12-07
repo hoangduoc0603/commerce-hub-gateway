@@ -1,10 +1,12 @@
 package io.github.hoangduoc0603.commercehub.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.util.List;
+import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -93,23 +95,17 @@ class TracingExportTests {
     }
 
     // Span server kết thúc khi filter MVC đóng Observation, có thể SAU lúc client đã nhận response.
-    // Vì vậy flush rồi đọc lặp lại tới 5 s, thay vì flush một lần rồi kết luận "không có span".
-    SpanData serverSpan() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
+    // Vì vậy flush rồi đọc lặp lại tới 5 s (Awaitility, spec G1: không sleep), thay vì flush một lần rồi kết luận
+    // "không có span".
+    SpanData serverSpan() {
+        return await().atMost(Duration.ofSeconds(5)).until(() -> {
             tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
-            List<SpanData> server = spans.getFinishedSpanItems().stream()
-                    .filter(s -> s.getKind() == SpanKind.SERVER).toList();
-            if (!server.isEmpty()) {
-                return server.getFirst();
-            }
-            Thread.sleep(50);
-        }
-        throw new AssertionError("không có span SERVER nào sau 5 s");
+            return spans.getFinishedSpanItems().stream().filter(s -> s.getKind() == SpanKind.SERVER).findFirst();
+        }, Optional::isPresent).orElseThrow();
     }
 
     @Test
-    void N12_serverSpanCarriesResourceAttributes() throws InterruptedException {
+    void N12_serverSpanCarriesResourceAttributes() {
         get("/livez");
         SpanData span = serverSpan();
         // Resource gắn cho cả SDK, không cho từng span: Tempo lọc theo service.name, Grafana gom theo service.namespace.

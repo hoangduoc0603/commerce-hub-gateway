@@ -13,8 +13,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 // nguyên query của client (tìm đơn theo số điện thoại, tên người mua), nên PII lên Tempo. Phía server không bị:
 // DefaultServerRequestObservationConvention ghi getRequestURI(), vốn không có query.
 // Là bean thì RestClientObservationAutoConfiguration của Boot dùng nó thay cho convention mặc định, cho mọi RestClient
-// dựng từ RestClient.Builder của Boot, trong đó có proxy của Gateway MVC. Tên observation giữ mặc định
-// (http.client.requests): metric và tên span không đổi.
+// dựng từ RestClient.Builder của Boot, trong đó có proxy của Gateway MVC. Tên observation cố định là mặc định
+// (http.client.requests, constructor không tham số): metric và tên span không đổi. Hệ quả: property
+// management.observations.http.client.requests.name không còn tác dụng, vì Boot chỉ đọc nó khi tự tạo convention.
 @Component
 class PathOnlyClientRequestObservationConvention extends DefaultClientRequestObservationConvention {
 

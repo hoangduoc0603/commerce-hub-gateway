@@ -4,7 +4,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -76,18 +78,12 @@ class TracePropagationTests {
     }
 
     // Span CLIENT kết thúc trước span SERVER, và span SERVER có thể kết thúc SAU lúc client nhận response: flush rồi
-    // đọc lặp lại tới 5 s cho tới khi có span SERVER, như TracingExportTests.
-    List<SpanData> finishedSpans() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
+    // đọc lặp lại tới 5 s cho tới khi có span SERVER (Awaitility, spec G1: không sleep), như TracingExportTests.
+    List<SpanData> finishedSpans() {
+        return await().atMost(Duration.ofSeconds(5)).until(() -> {
             tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
-            List<SpanData> all = spans.getFinishedSpanItems();
-            if (all.stream().anyMatch(s -> s.getKind() == SpanKind.SERVER)) {
-                return all;
-            }
-            Thread.sleep(50);
-        }
-        throw new AssertionError("không có span SERVER nào sau 5 s");
+            return spans.getFinishedSpanItems();
+        }, all -> all.stream().anyMatch(s -> s.getKind() == SpanKind.SERVER));
     }
 
     static SpanData only(List<SpanData> all, SpanKind kind) {
@@ -97,7 +93,7 @@ class TracePropagationTests {
     }
 
     @Test
-    void N12_backendReceivesOneTraceparentFromGatewayClientSpan() throws InterruptedException {
+    void N12_backendReceivesOneTraceparentFromGatewayClientSpan() {
         get("/v1/orders").header("traceparent", "00-" + TRACE_ID + "-" + BFF_SPAN_ID + "-01")
                 .exchange().expectStatus().isOk();
 
@@ -117,7 +113,7 @@ class TracePropagationTests {
     }
 
     @Test
-    void N12_requestWithoutTraceparentStartsTraceAtGateway() throws InterruptedException {
+    void N12_requestWithoutTraceparentStartsTraceAtGateway() {
         get("/v1/orders").exchange().expectStatus().isOk();
 
         List<SpanData> all = finishedSpans();
@@ -132,7 +128,7 @@ class TracePropagationTests {
     }
 
     @Test
-    void N11_clientSpanUrlHasNoQuery() throws InterruptedException {
+    void N11_clientSpanUrlHasNoQuery() {
         // Tìm đơn theo số điện thoại người mua: query mang PII, không được lên Tempo (N11, observability.md).
         get("/v1/orders?q=0912345678&status=Pending").exchange().expectStatus().isOk();
 
@@ -145,7 +141,7 @@ class TracePropagationTests {
     }
 
     @Test
-    void N11_failedCallSpanHasNoQuery() throws InterruptedException {
+    void N11_failedCallSpanHasNoQuery() {
         // Lời gọi lỗi ghi thêm status ERROR và sự kiện exception vào span: cũng không được mang query.
         get("/v1/stock-items?q=0987654321").exchange().expectStatus().isEqualTo(502);
 
