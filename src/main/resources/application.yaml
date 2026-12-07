@@ -59,6 +59,22 @@ spring:
               predicates:
                 - Path=/v1/orders/**
 
+  # HTTP client mà proxy dùng gọi backend (G1-09 bước 4, spec G1 story 107). Chuẩn: docs/standards/api-gateway.md.
+  # Boot áp các khóa này cho RestClient.Builder, và Gateway MVC dựng proxy từ chính builder đó.
+  http:
+    clients:
+      imperative:
+        # Chọn JDK HttpClient tường minh. Bỏ trống thì Boot và Gateway dò classpath, ưu tiên Apache HttpClient 5,
+        # Jetty, Reactor Netty trước JDK: một thư viện kéo theo httpclient5 là đủ đổi client (Apache có retry mặc
+        # định riêng), mà không ai sửa dòng nào ở đây.
+        factory: jdk
+      # Thời gian chờ mở kết nối TCP. Service trong cụm mở kết nối trong vài ms; 2 s là backend chắc chắn có vấn đề.
+      connect-timeout: 2s
+      # Với JDK client, Spring áp read-timeout là hạn TỔNG từ lúc gửi tới lúc đọc xong body (JdkClientHttpRequest,
+      # TimeoutHandler), không phải thời gian im lặng giữa hai gói. Quá hạn thì 504 (ApiExceptionHandler).
+      # Không retry: không có filter Retry, JDK client không tự gửi lại.
+      read-timeout: 10s
+
   # Graceful shutdown (zero-downtime.md): mỗi phase chờ tối đa 20 s, mặc định của Boot là 30 s. Tổng thời gian dừng phải
   # nằm trong terminationGracePeriodSeconds (60) sau preStop (10) (ShutdownSettingsTests kiểm giá trị).
   lifecycle:

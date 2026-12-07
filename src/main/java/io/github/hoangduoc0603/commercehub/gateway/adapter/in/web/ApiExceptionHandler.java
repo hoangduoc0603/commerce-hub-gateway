@@ -1,5 +1,7 @@
 package io.github.hoangduoc0603.commercehub.gateway.adapter.in.web;
 
+import java.net.http.HttpTimeoutException;
+
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +18,8 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.server.resource.BearerTokenError;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -75,6 +79,28 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
                 "Token verification unavailable");
         return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.SERVICE_UNAVAILABLE, request);
+    }
+
+    // Lỗi khi gọi backend (G1-09 bước 4, api-gateway.md mục "Gọi backend"). Proxy gọi backend bằng RestClient, và
+    // RestClient bọc mọi IOException thành ResourceAccessException; nguyên nhân thật nằm ở getCause(). Thiếu handler này
+    // thì lỗi rơi vào handleUnexpected thành 500, tức là báo lỗi ở gateway trong khi chỗ hỏng là backend.
+    @ExceptionHandler(ResourceAccessException.class)
+    @Nullable ResponseEntity<Object> handleUpstreamFailure(ResourceAccessException ex, WebRequest request) {
+        // HttpTimeoutException: quá read-timeout. Lớp con HttpConnectTimeoutException: quá connect-timeout. Cả hai là
+        // backend không trả lời kịp: 504 (RFC 9110 §15.6.5). Còn lại (từ chối kết nối, không phân giải được tên,
+        // đứt kết nối giữa chừng): không nhận được câu trả lời hợp lệ: 502 (RFC 9110 §15.6.3).
+        boolean timedOut = ex.getCause() instanceof HttpTimeoutException;
+        HttpStatus status = timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY;
+        String detail = timedOut ? "Upstream service did not respond in time" : "Upstream service unavailable";
+        // WARN không stack trace: lỗi vận hành của backend, không phải bug của gateway; tỉ lệ 502/504 đã có trong metric
+        // http.server.requests. Chỉ ghi path, không query (cursor, từ khóa tìm kiếm) và không header (token).
+        // Tên lớp của nguyên nhân thay cho message: message chứa địa chỉ nội bộ, vẫn đủ phân biệt timeout với từ chối.
+        String path = request instanceof ServletWebRequest servlet ? servlet.getRequest().getRequestURI() : "?";
+        String cause = ex.getCause() != null ? ex.getCause().getClass().getSimpleName() : "unknown";
+        log.warn("Upstream call failed: status={} path={} cause={}", status.value(), path, cause);
+        // detail cố định: message của ResourceAccessException chứa URL nội bộ của service.
+        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, detail), new HttpHeaders(), status,
+                request);
     }
 
     // Lưới cuối cho exception không ai xử lý. Thiếu handler này thì exception rơi xuống /error của Boot: JSON khác dạng,
