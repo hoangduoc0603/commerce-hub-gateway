@@ -27,6 +27,38 @@ spring:
     virtual:
       enabled: true
 
+  # Bảng route theo tiền tố (spec G1 mục "gateway", ticket 09 Q1). Chuẩn: docs/standards/api-gateway.md (repo docs).
+  # Tiền tố nằm ở đây vì là một phần API công khai, đổi cùng code; địa chỉ backend đổi theo môi trường nên lấy từ
+  # gateway.backends.* (lab: env GATEWAY_BACKENDS_<SVC> trong values gitops, ticket 10). KHÔNG có mặc định: thiếu địa
+  # chỉ thì gateway không khởi động, thay vì chạy với một route trỏ vào hư không.
+  # "/v1/me/**" khớp cả "/v1/me" (PathPattern: "/**" là 0 hoặc nhiều đoạn) nhưng không khớp "/v1/meow".
+  # Path và query đi nguyên xuống backend: uri chỉ cho scheme, host, port; phần path của uri bị bỏ qua.
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: workspace
+              uri: ${gateway.backends.workspace}
+              predicates:
+                - Path=/v1/me/**,/v1/workspaces/**
+            - id: channel-connector
+              uri: ${gateway.backends.channel-connector}
+              predicates:
+                - Path=/v1/shops/**
+            - id: catalog
+              uri: ${gateway.backends.catalog}
+              predicates:
+                - Path=/v1/master-skus/**,/v1/listings/**
+            - id: inventory
+              uri: ${gateway.backends.inventory}
+              predicates:
+                - Path=/v1/stock-items/**
+            - id: order
+              uri: ${gateway.backends.order}
+              predicates:
+                - Path=/v1/orders/**
+
   # Graceful shutdown (zero-downtime.md): mỗi phase chờ tối đa 20 s, mặc định của Boot là 30 s. Tổng thời gian dừng phải
   # nằm trong terminationGracePeriodSeconds (60) sau preStop (10) (ShutdownSettingsTests kiểm giá trị).
   lifecycle:

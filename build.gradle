@@ -39,6 +39,10 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test'
     // MockMvcTester, @AutoConfigureMockMvc (test starter đi cùng starter webmvc mà Gateway Server MVC kéo theo).
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    // Backend giả cho test định tuyến (G1-09 bước 3). Bản standalone: Jetty đã shade sang package riêng, nên không đưa
+    // org.eclipse.jetty.client lên classpath test. Có jetty-client thì Boot và Gateway tự chọn JettyClientHttpRequestFactory
+    // thay cho JDK HttpClient: test chạy trên client khác với lab. Không có trong BOM Boot, nên ghi version.
+    testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

@@ -13,3 +13,14 @@ spring:
           # Có cả hai thì Boot tải khóa từ jwk-set-uri và vẫn thêm JwtIssuerValidator so iss với issuer-uri.
           issuer-uri: https://auth.test/realms/commerce-hub
           jwk-set-uri: https://auth.test/realms/commerce-hub/protocol/openid-connect/certs
+
+# Địa chỉ backend cho mọi test không tự dựng backend (G1-09 bước 3). application.yaml của src/main cố ý không có mặc
+# định: thiếu địa chỉ thì gateway không khởi động. Cổng 1 trên localhost không ai nghe: lỡ có request đi xuống thì bị
+# từ chối kết nối ngay, không treo. RoutingTests đè bằng địa chỉ WireMock.
+gateway:
+  backends:
+    workspace: http://localhost:1
+    channel-connector: http://localhost:1
+    catalog: http://localhost:1
+    inventory: http://localhost:1
+    order: http://localhost:1
