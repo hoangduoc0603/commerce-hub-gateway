@@ -42,7 +42,7 @@ dependencies {
     // Backend giả cho test định tuyến (G1-09 bước 3). Bản standalone: Jetty đã shade sang package riêng, nên không đưa
     // org.eclipse.jetty.client lên classpath test. Có jetty-client thì Boot và Gateway tự chọn JettyClientHttpRequestFactory
     // thay cho JDK HttpClient: test chạy trên client khác với lab. Không có trong BOM Boot, nên ghi version.
-    testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
+    testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
     // Chờ có giới hạn thay cho sleep (spec G1 mục Testing): kiểm "không có request thứ hai trong 2 s" bằng during().
     // Version theo BOM Boot.
     testImplementation 'org.awaitility:awaitility'
